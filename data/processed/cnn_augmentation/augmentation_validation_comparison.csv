@@ -1,0 +1,3 @@
+condition,best_val_roc_auc,best_epoch
+baseline,0.8130126328559749,10
+augmentation,0.8025423952316904,9

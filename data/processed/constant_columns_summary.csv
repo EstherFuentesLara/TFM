@@ -1,0 +1,5 @@
+column,n_unique,value
+sample_rate,1,4000
+header_sample_rate,1,4000
+sample_rate_matches_header,1,True
+annotation_malformed_rows,1,0

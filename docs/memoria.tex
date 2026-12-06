@@ -161,7 +161,18 @@ Como complemento del control de calidad, el notebook 02 incorpora un análisis d
 
 La ejecución disponible del notebook 02 generó la tabla de características, el registro de errores de lectura, el resumen estadístico y el análisis visual de valores atípicos. Estos resultados deben interpretarse junto con los controles de calidad: la cobertura de intervalos TSV es un resumen operativo y, si existen solapamientos, no equivale necesariamente a una duración fisiológica única.
 
-\section{Diseño de experimentos y selección del modelo}
+El análisis exploratorio de correlación de Spearman se realizó sobre las grabaciones con etiqueta binaria \\texttt{Present}/\\texttt{Absent}, excluyendo identificadores y frecuencias de muestreo constantes. Las mayores asociaciones monotónicas con la etiqueta se observaron en \\texttt{p01\\_abs} ($\\rho=0{,}256$), \\texttt{mean\\_abs} ($\\rho=0{,}224$), \\texttt{p99\\_abs} ($\\rho=0{,}163$), \\texttt{std} ($\\rho=0{,}153$) y \\texttt{rms} ($\\rho=0{,}153$). Estas asociaciones son un criterio exploratorio y no prueban por sí solas capacidad predictiva.
+
+También se identificaron 18 pares potencialmente redundantes con $|\\rho|\\geq 0{,}90$, entre ellos \\texttt{std}/\\texttt{rms}, varios recuentos de estados de las anotaciones y \\texttt{duration\\_seconds}/\\texttt{annotation\\_duration\\_seconds}. La conclusión provisional es comparar, en los modelos clásicos, una configuración con todas las características frente a otra con variables redundantes reducidas. La decisión final deberá ajustarse exclusivamente con entrenamiento y validación agrupados por paciente; el conjunto de prueba se mantiene reservado para la evaluación final.
+
+\\begin{figure}[htbp]
+  \\centering
+  \\includegraphics[width=\\textwidth]{figuras/feature_correlation_analysis.png}
+  \\caption{Mapa de calor de correlaciones de Spearman y asociación de las características con la etiqueta binaria.}
+  \\label{fig:feature-correlation}
+\\end{figure}
+
+\\section{Diseño de experimentos y selección del modelo}
 
 El flujo experimental se separa en tres etapas. El notebook \texttt{03\_generacion\_datos\_train\_test.ipynb} genera una partición reproducible de las grabaciones agrupada por paciente. La estratificación mantiene una proporción de clases similar entre entrenamiento y prueba y se comprueba que no haya pacientes compartidos ni clases ausentes. En la ejecución disponible, la proporción fue aproximadamente del 79,5\% de grabaciones \texttt{Absent} y del 20,5\% de grabaciones \texttt{Present} en ambos subconjuntos.
 

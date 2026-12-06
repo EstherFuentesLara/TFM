@@ -202,9 +202,9 @@ La elección provisional de la CNN se basa, por tanto, en dos argumentos: su ade
 
 La búsqueda de la CNN probó cuatro combinaciones de tasa de aprendizaje y dropout, manteniendo fijos el peso de regularización y el tamaño de lote. La configuración seleccionada fue la que obtuvo el mejor ROC AUC en la validación interna agrupada por paciente; posteriormente se reentrenó la CNN con todo el conjunto de entrenamiento y se utilizó la prueba una sola vez para la evaluación final. El umbral de decisión se mantuvo deliberadamente en 0,5 como referencia transparente y reproducible.
 
-Para reforzar la comparación de la línea base, el notebook 04 incorpora una búsqueda sistemática y acotada mediante \texttt{GridSearchCV}, utilizando únicamente el conjunto de entrenamiento y agrupando los folds por paciente. La regresión logística obtuvo el mejor ROC AUC medio de validación (0,682), mientras que Random Forest obtuvo la mayor exactitud balanceada en test entre los modelos clásicos (0,672). También se calculó la importancia interna de las características del Random Forest con finalidad interpretativa, sin utilizar el conjunto de prueba para seleccionar variables.
+Para reforzar la comparación de la línea base, el notebook 04 incorpora una búsqueda sistemática y acotada mediante \texttt{GridSearchCV} para cada uno de los cuatro modelos clásicos. La búsqueda utiliza únicamente el conjunto de entrenamiento y agrupa los folds por paciente; después de seleccionar los hiperparámetros según ROC AUC, cada estimador se ajusta con todo el entrenamiento y se evalúa una sola vez sobre el conjunto de prueba. En la ejecución actual, la regresión logística obtuvo el mejor ROC AUC medio de validación (0,697), mientras que Random Forest obtuvo la mayor exactitud balanceada en test entre los modelos clásicos (0,692). También se calculó la importancia interna de las características del Random Forest con finalidad interpretativa, sin utilizar el conjunto de prueba para seleccionar variables.
 
-La configuración seleccionada fue una tasa de aprendizaje de $10^{-3}$, dropout de $0{,}4$, regularización $10^{-4}$ y tamaño de lote 32. En la evaluación final sobre el conjunto de prueba, la CNN obtuvo ROC AUC $=0{,}828$, Average Precision $=0{,}707$, exactitud balanceada $=0{,}749$, precisión para \texttt{Present} $=0{,}523$ y recall para \texttt{Present} $=0{,}650$. Estos valores proceden de la ejecución final guardada en \texttt{data/processed/cnn/final\_test\_metrics.csv}.
+La configuración seleccionada fue una tasa de aprendizaje de $10^{-3}$, dropout de $0{,}2$, regularización $10^{-4}$ y tamaño de lote 32. En la evaluación final sobre 174 pacientes del conjunto de prueba, la CNN obtuvo ROC AUC $=0{,}853$, Average Precision $=0{,}752$, exactitud balanceada $=0{,}753$, precisión para \texttt{Present} $=0{,}792$ y recall para \texttt{Present} $=0{,}543$. Estos valores proceden de la ejecución final guardada en \texttt{data/processed/cnn/final\_test\_metrics.csv}.
 
 \subsection{Experimento adicional de aumento de datos}
 
@@ -213,6 +213,27 @@ Se realizó un experimento independiente para estudiar si el aumento de datos po
 El modelo de línea base obtuvo un ROC AUC de validación de $0{,}813$, mientras que la condición con aumento obtuvo $0{,}803$. Por tanto, en esta configuración el aumento de datos no aportó una mejora y se seleccionó la línea base para el modelo final. La diferencia debe interpretarse con prudencia, ya que procede de una validación interna y no de una evaluación adicional sobre el conjunto de prueba. El experimento se conserva como análisis complementario reproducible en el notebook \texttt{05b\_experimento\_aumento\_datos\_cnn.ipynb}.
 
 Este resultado no implica que las técnicas de aumento sean inadecuadas en general, sino que las transformaciones probadas no demostraron una ventaja para este conjunto, arquitectura y configuración. Se evita, por tanto, introducir complejidad adicional en el modelo presentado.
+
+\subsection{Comparación con modelos dummy}
+
+Para comprobar que el rendimiento no se explica únicamente por la prevalencia de las clases o por una distribución favorable de los datos, el notebook \texttt{07\_comparativa\_modelo\_dummy.ipynb} evalúa varios clasificadores sin capacidad real de aprendizaje. Todas las métricas se calculan a nivel de paciente y sobre el mismo conjunto de prueba de 174 pacientes utilizado por los modelos anteriores. Los modelos dummy se ajustan únicamente con el conjunto de entrenamiento.
+
+Se comparan las estrategias \texttt{most\_frequent}, \texttt{prior}, \texttt{uniform} y \texttt{stratified}. Esta última se repite con 20 semillas para estimar la variabilidad debida al azar. Los resultados obtenidos son:
+
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modelo dummy} & \textbf{ROC AUC} & \textbf{AP} & \textbf{Bal. acc.} & \textbf{F1 Present} \\
+\midrule
+Most frequent & 0,500 & 0,201 & 0,500 & 0,000 \\
+Prior & 0,500 & 0,201 & 0,500 & 0,000 \\
+Uniform & 0,500 & 0,201 & 0,527 & 0,315 \\
+Stratified (media) & 0,489 & 0,201 & 0,489 & 0,183 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La CNN supera claramente a todas las referencias dummy: alcanza ROC AUC $=0{,}853$, frente a valores próximos a 0,5, y Average Precision $=0{,}752$, frente a la prevalencia positiva de aproximadamente 0,201. Esto aporta evidencia de que la CNN aprende información relacionada con la señal y no se limita a reproducir la distribución de las clases. La comparación no demuestra por sí sola causalidad ni sustituye la validación externa, pero establece una referencia mínima necesaria para interpretar el rendimiento de los modelos.
 
 \subsection{Interpretación de la matriz de confusión}
 
@@ -248,7 +269,7 @@ A partir de la exploración inicial se establecen las siguientes decisiones de t
 
 \subsection{Conclusión de la evaluación final}
 
-La matriz de confusión muestra que la CNN clasifica correctamente la mayoría de las grabaciones negativas, con una especificidad aproximada del 84,7\%. Sin embargo, su sensibilidad es del 65,0\%, por lo que todavía se producen falsos negativos: 43 grabaciones con soplo fueron clasificadas como ausentes. En consecuencia, la CNN resulta adecuada como modelo de apoyo a la detección, pero no debe interpretarse como sustituto de la valoración clínica. En una aplicación orientada al cribado sería conveniente estudiar, mediante el conjunto de validación, un umbral que priorice la reducción de falsos negativos, aunque esto pueda aumentar los falsos positivos.
+La matriz de confusión muestra que la CNN clasifica correctamente 134 de los 139 pacientes sin soplo y 19 de los 35 pacientes con soplo. La especificidad es del 96,4\% y el recall de la clase \texttt{Present} del 54,3\%, por lo que todavía se producen 16 falsos negativos. En consecuencia, la CNN resulta adecuada como modelo de apoyo a la detección, pero no debe interpretarse como sustituto de la valoración clínica. En una aplicación orientada al cribado sería conveniente estudiar, mediante el conjunto de validación, un umbral que priorice la reducción de falsos negativos, aunque esto pueda aumentar los falsos positivos.
 
 \section{Trabajo pendiente}
 
@@ -273,6 +294,7 @@ La matriz de confusión muestra que la CNN clasifica correctamente la mayoría d
 29/10/2026 & Modelos clásicos y CNN & Se comparan modelos tabulares y una CNN sobre espectrogramas; la CNN mantiene las mejores métricas globales tras la búsqueda de hiperparámetros. \\
 29/10/2026 & Evaluación final & Se documentan la matriz de confusión, la especificidad y el rendimiento de la CNN en el conjunto de prueba. \\
 29/10/2026 & Aumento de datos & Se compara la CNN baseline con transformaciones suaves de aumento; la validación favorece la baseline y no se incorpora el aumento al modelo final. \\
+12/06/2026 & Línea base dummy & Se evalúan clasificadores sin aprendizaje y 20 repeticiones estratificadas; la CNN supera claramente el rendimiento esperable por prevalencia o azar. \\
 \bottomrule
 \end{longtable}
 

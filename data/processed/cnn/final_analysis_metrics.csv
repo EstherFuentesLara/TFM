@@ -1,2 +1,2 @@
-threshold,roc_auc,average_precision,balanced_accuracy,specificity,precision_present,recall_present,f1_present
-0.5,0.8276354730074497,0.7065507908021915,0.748843419396537,0.8472803347280334,0.5228758169934641,0.6504065040650406,0.5797101449275363
+evaluation_unit,n_test_patients,threshold,roc_auc,average_precision,balanced_accuracy,specificity,precision_present,recall_present,f1_present
+patient,174,0.5,0.8528263103802671,0.7520529718476345,0.7534429599177801,0.9640287769784173,0.7916666666666666,0.5428571428571428,0.6440677966101694

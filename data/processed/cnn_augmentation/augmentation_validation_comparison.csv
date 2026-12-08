@@ -1,0 +1,3 @@
+condition,mean_val_roc_auc,std_val_roc_auc,mean_best_epoch,folds,evaluation_unit,n_validation_patients_per_fold
+baseline,0.713180430606539,0.06204604146099844,6.0,5,patient,140
+augmentation,0.7066990635956153,0.05901238229760351,3.6,5,patient,140

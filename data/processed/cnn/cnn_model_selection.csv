@@ -1,0 +1,2 @@
+model,validation_roc_auc,validation_roc_auc_std,folds,evaluation_unit
+cnn_spectrogram_pilot,0.691923730116464,0.06349236462478099,5,patient

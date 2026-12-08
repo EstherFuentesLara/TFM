@@ -1,0 +1,301 @@
+\documentclass[12pt,a4paper]{article}
+
+% Documento base compatible con Overleaf.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[a4paper,margin=2.7cm]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  pdftitle={Sistema inteligente de apoyo a la detección de soplos cardíacos},
+  pdfauthor={Esther}
+}
+
+\title{Sistema inteligente de apoyo a la detección de soplos cardíacos\\
+\large Memoria de trabajo y conclusiones progresivas}
+\author{}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Propósito del documento}
+
+Este documento recoge de forma progresiva las decisiones, observaciones y conclusiones del Trabajo Fin de Máster sobre un sistema inteligente de apoyo a la detección de soplos cardíacos mediante señales fonocardiográficas.
+
+La memoria se mantendrá en formato \LaTeX{} para facilitar su incorporación posterior a Overleaf. Las conclusiones se clasifican como:
+
+\begin{itemize}[noitemsep]
+  \item \textbf{Resultado observado}: obtenido de una ejecución o comprobación identificable.
+  \item \textbf{Conclusión provisional}: interpretación razonable que todavía puede cambiar con nuevos análisis.
+  \item \textbf{Pendiente}: cuestión que requiere una ejecución, una decisión metodológica o una validación adicional.
+\end{itemize}
+
+\section{Datos y alcance actual}
+
+El trabajo utiliza la partición pública de entrenamiento de CirCor DigiScope disponible en el repositorio. El análisis inicial se centra en los metadatos, la organización de las grabaciones y la consistencia entre los ficheros asociados. El procesamiento de las señales y la extracción de características se documentarán en las fases siguientes.
+
+En esta etapa se han identificado 942 filas de metadatos y 23 columnas en \texttt{training\_data.csv}. El identificador de paciente se conserva como texto para evitar transformaciones no deseadas.
+
+\subsection{Unidad de análisis}
+
+El CSV contiene información a nivel de paciente, mientras que las grabaciones se organizan por paciente y localización de auscultación. Por tanto, el proyecto debe distinguir siempre entre:
+
+\begin{itemize}[noitemsep]
+  \item paciente;
+  \item grabación;
+  \item localización de auscultación;
+  \item etiqueta de soplo.
+\end{itemize}
+
+Esta distinción es especialmente importante para evitar fugas de información: las grabaciones de un mismo paciente no deben repartirse entre entrenamiento y prueba.
+
+\section{Exploración de los metadatos}
+
+La exploración se realiza en el notebook \texttt{notebooks/01\_exploracion\_inicial\_datos.ipynb}. El notebook se ha organizado en las siguientes fases:
+
+\begin{enumerate}[noitemsep]
+  \item configuración y localización de las rutas;
+  \item carga tabular con pandas;
+  \item inspección de dimensiones, tipos y valores ausentes;
+  \item análisis de pacientes, grabaciones y archivos;
+  \item distribución de etiquetas y localizaciones;
+  \item comprobaciones de integridad;
+  \item resumen y preparación de la siguiente fase.
+\end{enumerate}
+
+\subsection{Tipos de variables}
+
+La inspección con \texttt{dataframe.info()} muestra variables de varios tipos:
+
+\begin{itemize}[noitemsep]
+  \item identificadores de paciente almacenados como texto;
+  \item variables categóricas como edad, sexo, etiqueta de soplo, resultado y campaña;
+  \item variables numéricas como altura, peso e identificador adicional;
+  \item variable booleana para el estado de embarazo.
+\end{itemize}
+
+El hecho de que algunas columnas aparezcan como texto es coherente con la naturaleza categórica de sus valores y no implica por sí mismo un error.
+
+\subsection{Valores ausentes}
+
+Los recuentos observados en la inspección inicial son los siguientes:
+
+\begin{longtable}{p{0.57\textwidth}r r}
+\toprule
+\textbf{Variable} & \textbf{Nulos} & \textbf{Porcentaje} \\
+\midrule
+\endhead
+\texttt{Age} & 74 & 7,86\% \\
+\texttt{Height} & 116 & 12,31\% \\
+\texttt{Weight} & 105 & 11,15\% \\
+\texttt{Murmur locations} & 763 & 81,00\% \\
+\texttt{Most audible location} & 763 & 81,00\% \\
+\texttt{Systolic murmur timing} & 764 & 81,10\% \\
+\texttt{Systolic murmur shape} & 764 & 81,10\% \\
+\texttt{Systolic murmur grading} & 764 & 81,10\% \\
+\texttt{Systolic murmur pitch} & 764 & 81,10\% \\
+\texttt{Systolic murmur quality} & 764 & 81,10\% \\
+\texttt{Diastolic murmur timing} & 937 & 99,47\% \\
+\texttt{Diastolic murmur shape} & 937 & 99,47\% \\
+\texttt{Diastolic murmur grading} & 937 & 99,47\% \\
+\texttt{Diastolic murmur pitch} & 937 & 99,47\% \\
+\texttt{Diastolic murmur quality} & 937 & 99,47\% \\
+\texttt{Additional ID} & 802 & 85,14\% \\
+\bottomrule
+\end{longtable}
+
+\subsection{Interpretación provisional de los nulos}
+
+Los campos relacionados con las características del soplo presentan muchos valores ausentes. Esto puede estar relacionado con pacientes etiquetados como \texttt{Absent}, por lo que no debe aplicarse una imputación automática sin distinguir entre ausencia semántica y dato desconocido.
+
+Las variables de edad, altura y peso presentan una proporción de nulos moderada y podrían utilizarse en fases posteriores con una estrategia de imputación documentada. \texttt{Additional ID} presenta una ausencia elevada y deberá evaluarse antes de incluirse como predictor.
+
+\textbf{Conclusión provisional:} los nulos no deben eliminarse globalmente. Su tratamiento debe depender de la variable, de la etiqueta de soplo y del objetivo concreto del modelo.
+
+\section{Etiquetas y localizaciones}
+
+La variable objetivo inicial es \texttt{Murmur}, con las categorías \texttt{Present}, \texttt{Absent} y \texttt{Unknown}. La categoría \texttt{Unknown} no debe convertirse automáticamente en ausencia, ya que representa incertidumbre y podría introducir ruido en el objetivo.
+
+En la fase de modelado se evaluará inicialmente una clasificación binaria \texttt{Present} frente a \texttt{Absent}, dejando \texttt{Unknown} fuera del entrenamiento principal o analizándolo mediante un experimento separado.
+
+Las localizaciones \texttt{AV}, \texttt{MV}, \texttt{PV}, \texttt{TV} y \texttt{Phc} se interpretan como puntos de auscultación. Un paciente puede tener varias grabaciones y puede presentar más de una grabación en una misma localización.
+
+\section{Integridad del conjunto}
+
+Las comprobaciones del notebook contrastan las identidades de \texttt{RECORDS} con los nombres base de los ficheros \texttt{.wav}, \texttt{.hea} y \texttt{.tsv}, además de comprobar la correspondencia entre pacientes y ficheros \texttt{.txt}.
+
+La comprobación se basa en nombres y metadatos. No se considera suficiente para demostrar que el contenido interno de una señal o de una anotación sea correcto; esa validación se realizará en una etapa posterior.
+
+La versión reorganizada del notebook 01 se ha ejecutado correctamente y sus salidas quedan conservadas en el propio notebook como evidencia reproducible. La comprobación realizada es estructural y basada en nombres y metadatos; no implica todavía una validación exhaustiva del contenido interno de cada señal o anotación.
+
+\section{Extracción de características y control de calidad}
+
+El notebook \texttt{02\_extraccion\_caracteristicas.ipynb} define la segunda etapa del flujo. Su unidad de salida es la grabación, pero conserva \texttt{patient\_id}, \texttt{recording\_id}, localización y etiqueta para permitir posteriormente particiones agrupadas por paciente y evitar fuga de información.
+
+La línea base combina tres grupos de variables: (i) descriptores temporales y de amplitud, como duración, media, desviación típica, RMS, valores absolutos y cruces por cero; (ii) descriptores espectrales, como centroide y roll-off; y (iii) información de las anotaciones TSV, incluyendo número y duración de intervalos, cobertura, filas mal formadas y recuentos de estados. También se comprueba la frecuencia de muestreo del WAV frente a la declarada en el fichero HEA.
+
+La separación entre extracción y modelado es adecuada: el notebook 02 no imputa, escala ni selecciona variables. Estas operaciones deben ajustarse únicamente con los datos de entrenamiento después de separar los pacientes, para evitar optimismo artificial en la evaluación. Los errores de lectura se registran en una salida específica en lugar de ocultarse, y se realizan controles de duplicados, nulos, etiquetas, frecuencias de muestreo y anotaciones.
+
+Como complemento del control de calidad, el notebook 02 incorpora un análisis descriptivo de valores atípicos basado en el rango intercuartílico. Para facilitar la interpretación, la figura de la memoria muestra las ocho características con mayor número de valores atípicos según este criterio. No se eliminan automáticamente observaciones extremas, ya que pueden representar variabilidad fisiológica o condiciones particulares de la grabación.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.78\textwidth]{figuras/feature_outliers_boxplot.png}
+  \caption{Características con mayor número de valores atípicos según el criterio del rango intercuartílico.}
+  \label{fig:feature-outliers}
+\end{figure}
+
+La ejecución disponible del notebook 02 generó la tabla de características, el registro de errores de lectura, el resumen estadístico y el análisis visual de valores atípicos. Estos resultados deben interpretarse junto con los controles de calidad: la cobertura de intervalos TSV es un resumen operativo y, si existen solapamientos, no equivale necesariamente a una duración fisiológica única.
+
+El análisis exploratorio de correlación de Spearman se realizó sobre las grabaciones con etiqueta binaria \\texttt{Present}/\\texttt{Absent}, excluyendo identificadores y frecuencias de muestreo constantes. Las mayores asociaciones monotónicas con la etiqueta se observaron en \\texttt{p01\\_abs} ($\\rho=0{,}256$), \\texttt{mean\\_abs} ($\\rho=0{,}224$), \\texttt{p99\\_abs} ($\\rho=0{,}163$), \\texttt{std} ($\\rho=0{,}153$) y \\texttt{rms} ($\\rho=0{,}153$). Estas asociaciones son un criterio exploratorio y no prueban por sí solas capacidad predictiva.
+
+También se identificaron 18 pares potencialmente redundantes con $|\\rho|\\geq 0{,}90$, entre ellos \\texttt{std}/\\texttt{rms}, varios recuentos de estados de las anotaciones y \\texttt{duration\\_seconds}/\\texttt{annotation\\_duration\\_seconds}. La conclusión provisional es comparar, en los modelos clásicos, una configuración con todas las características frente a otra con variables redundantes reducidas. La decisión final deberá ajustarse exclusivamente con entrenamiento y validación agrupados por paciente; el conjunto de prueba se mantiene reservado para la evaluación final.
+
+\\begin{figure}[htbp]
+  \\centering
+  \\includegraphics[width=\\textwidth]{figuras/feature_correlation_analysis.png}
+  \\caption{Mapa de calor de correlaciones de Spearman y asociación de las características con la etiqueta binaria.}
+  \\label{fig:feature-correlation}
+\\end{figure}
+
+\\section{Diseño de experimentos y selección del modelo}
+
+El flujo experimental se separa en tres etapas. El notebook \texttt{03\_generacion\_datos\_train\_test.ipynb} genera una partición reproducible de las grabaciones agrupada por paciente. La estratificación mantiene una proporción de clases similar entre entrenamiento y prueba y se comprueba que no haya pacientes compartidos ni clases ausentes. En la ejecución disponible, la proporción fue aproximadamente del 79,5\% de grabaciones \texttt{Absent} y del 20,5\% de grabaciones \texttt{Present} en ambos subconjuntos.
+
+El notebook \texttt{04\_pruebas\_modelos.ipynb} compara modelos clásicos sobre las características numéricas del notebook 02: regresión logística, SVM con kernel RBF, Random Forest y KNN. La imputación se realiza dentro de cada pipeline; el escalado se aplica a los modelos sensibles a la escala y Random Forest utiliza ponderación equilibrada de clases. La comparación emplea validación cruzada estratificada y agrupada por paciente, seguida de una evaluación sobre el mismo conjunto de prueba.
+
+El notebook \texttt{05\_cnn\_entrenamiento\_evaluacion.ipynb} aborda directamente la naturaleza acústica del problema. Cada señal WAV se remuestrea a 2 kHz, se limita o rellena a ocho segundos y se transforma mediante STFT en un espectrograma logarítmico. Durante el entrenamiento se emplean recortes temporales aleatorios como aumento sencillo; en validación y prueba se utiliza el segmento central. La CNN contiene tres bloques convolucionales con normalización por lotes, activación ReLU y pooling, seguidos de pooling adaptativo, dropout y una salida binaria. La función de pérdida pondera la clase positiva mediante \texttt{pos\_weight}, y el entrenamiento utiliza Adam y parada temprana según el ROC AUC de validación.
+
+La primera ejecución de la CNN, anterior a la búsqueda de hiperparámetros, produjo los resultados siguientes sobre el conjunto de prueba:
+
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modelo} & \textbf{ROC AUC} & \textbf{AP} & \textbf{Bal. acc.} & \textbf{Recall Present} \\
+\midrule
+CNN & 0.844 & 0.743 & 0.747 & 0.561 \\
+Regresión logística & 0.717 & 0.567 & 0.652 & 0.642 \\
+Random Forest & 0.703 & 0.470 & 0.659 & 0.431 \\
+KNN & 0.682 & 0.453 & 0.605 & 0.236 \\
+SVM RBF & 0.644 & 0.336 & 0.528 & 0.081 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Estos resultados preliminares favorecen la CNN en ROC AUC, Average Precision y balanced accuracy, lo que sugiere que la representación espectral conserva patrones acústicos útiles que no quedan completamente reflejados en los descriptores resumidos. La regresión logística obtiene mayor recall para \texttt{Present} con el umbral 0,5, por lo que la CNN no debe considerarse automáticamente superior para un objetivo clínico centrado exclusivamente en sensibilidad.
+
+La elección provisional de la CNN se basa, por tanto, en dos argumentos: su adecuación al tipo de dato, al aprender sobre una representación tiempo-frecuencia del sonido, y su mejor rendimiento global en la primera comparación. Esta comparación se considera una evidencia experimental inicial; la evaluación final se realiza después de seleccionar la configuración con entrenamiento y validación, manteniendo el conjunto de prueba reservado.
+
+La búsqueda de la CNN probó cuatro combinaciones de tasa de aprendizaje y dropout, manteniendo fijos el peso de regularización y el tamaño de lote. La configuración seleccionada fue la que obtuvo el mejor ROC AUC en la validación interna agrupada por paciente; posteriormente se reentrenó la CNN con todo el conjunto de entrenamiento y se utilizó la prueba una sola vez para la evaluación final. El umbral de decisión se mantuvo deliberadamente en 0,5 como referencia transparente y reproducible.
+
+Para reforzar la comparación de la línea base, el notebook 04 incorpora una búsqueda sistemática y acotada mediante \texttt{GridSearchCV} para cada uno de los cuatro modelos clásicos. La búsqueda utiliza únicamente el conjunto de entrenamiento y agrupa los folds por paciente; después de seleccionar los hiperparámetros según ROC AUC, cada estimador se ajusta con todo el entrenamiento y se evalúa una sola vez sobre el conjunto de prueba. En la ejecución actual, la regresión logística obtuvo el mejor ROC AUC medio de validación (0,697), mientras que Random Forest obtuvo la mayor exactitud balanceada en test entre los modelos clásicos (0,692). También se calculó la importancia interna de las características del Random Forest con finalidad interpretativa, sin utilizar el conjunto de prueba para seleccionar variables.
+
+La configuración seleccionada fue una tasa de aprendizaje de $10^{-3}$, dropout de $0{,}2$, regularización $10^{-4}$ y tamaño de lote 32. En la evaluación final sobre 174 pacientes del conjunto de prueba, la CNN obtuvo ROC AUC $=0{,}853$, Average Precision $=0{,}752$, exactitud balanceada $=0{,}753$, precisión para \texttt{Present} $=0{,}792$ y recall para \texttt{Present} $=0{,}543$. Estos valores proceden de la ejecución final guardada en \texttt{data/processed/cnn/final\_test\_metrics.csv}.
+
+\subsection{Experimento adicional de aumento de datos}
+
+Se realizó un experimento independiente para estudiar si el aumento de datos podía mejorar la generalización de la CNN. Se compararon dos condiciones con la misma arquitectura y configuración de entrenamiento: una línea base con recortes temporales aleatorios y una segunda condición que añadía transformaciones suaves sobre las señales de entrenamiento, consistentes en variaciones leves de ganancia, ruido de baja amplitud, desplazamiento temporal y máscaras tiempo-frecuencia sobre el espectrograma. Estas transformaciones se aplicaron exclusivamente al entrenamiento; la validación permaneció sin modificar y la separación continuó agrupada por paciente.
+
+El modelo de línea base obtuvo un ROC AUC de validación de $0{,}813$, mientras que la condición con aumento obtuvo $0{,}803$. Por tanto, en esta configuración el aumento de datos no aportó una mejora y se seleccionó la línea base para el modelo final. La diferencia debe interpretarse con prudencia, ya que procede de una validación interna y no de una evaluación adicional sobre el conjunto de prueba. El experimento se conserva como análisis complementario reproducible en el notebook \texttt{05b\_experimento\_aumento\_datos\_cnn.ipynb}.
+
+Este resultado no implica que las técnicas de aumento sean inadecuadas en general, sino que las transformaciones probadas no demostraron una ventaja para este conjunto, arquitectura y configuración. Se evita, por tanto, introducir complejidad adicional en el modelo presentado.
+
+\subsection{Comparación con modelos dummy}
+
+Para comprobar que el rendimiento no se explica únicamente por la prevalencia de las clases o por una distribución favorable de los datos, el notebook \texttt{07\_comparativa\_modelo\_dummy.ipynb} evalúa varios clasificadores sin capacidad real de aprendizaje. Todas las métricas se calculan a nivel de paciente y sobre el mismo conjunto de prueba de 174 pacientes utilizado por los modelos anteriores. Los modelos dummy se ajustan únicamente con el conjunto de entrenamiento.
+
+Se comparan las estrategias \texttt{most\_frequent}, \texttt{prior}, \texttt{uniform} y \texttt{stratified}. Esta última se repite con 20 semillas para estimar la variabilidad debida al azar. Los resultados obtenidos son:
+
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modelo dummy} & \textbf{ROC AUC} & \textbf{AP} & \textbf{Bal. acc.} & \textbf{F1 Present} \\
+\midrule
+Most frequent & 0,500 & 0,201 & 0,500 & 0,000 \\
+Prior & 0,500 & 0,201 & 0,500 & 0,000 \\
+Uniform & 0,500 & 0,201 & 0,527 & 0,315 \\
+Stratified (media) & 0,489 & 0,201 & 0,489 & 0,183 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La CNN supera claramente a todas las referencias dummy: alcanza ROC AUC $=0{,}853$, frente a valores próximos a 0,5, y Average Precision $=0{,}752$, frente a la prevalencia positiva de aproximadamente 0,201. Esto aporta evidencia de que la CNN aprende información relacionada con la señal y no se limita a reproducir la distribución de las clases. La comparación no demuestra por sí sola causalidad ni sustituye la validación externa, pero establece una referencia mínima necesaria para interpretar el rendimiento de los modelos.
+
+\subsection{Interpretación de la matriz de confusión}
+
+La matriz de confusión se calcula sobre el conjunto de prueba, es decir, sobre las grabaciones que no se utilizaron para entrenar la CNN ni para seleccionar sus hiperparámetros. Por ello, representa la estimación más directa del comportamiento del modelo frente a datos reservados. Las filas indican la clase real y las columnas la predicción realizada por el modelo.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\textwidth]{figuras/cnn_confusion_matrix.png}
+  \caption{Matriz de confusión de la CNN en el conjunto de prueba.}
+  \label{fig:cnn-confusion-matrix}
+\end{figure}
+
+La matriz contiene 405 verdaderos negativos, correspondientes a grabaciones sin soplo correctamente clasificadas como \texttt{Absent}; 73 falsos positivos, clasificadas como \texttt{Present} cuando eran \texttt{Absent}; 43 falsos negativos, grabaciones con soplo que el modelo no detectó; y 80 verdaderos positivos, grabaciones \texttt{Present} correctamente identificadas. En total se evaluaron 601 grabaciones.
+
+Estos resultados corresponden a una sensibilidad o recall de $80/(80+43)=0{,}650$ y una especificidad de $405/(405+73)=0{,}847$. Por tanto, el modelo detecta aproximadamente el 65\% de las grabaciones positivas y descarta correctamente cerca del 85\% de las negativas con el umbral de decisión 0,5. Los falsos negativos son especialmente relevantes desde el punto de vista clínico y deben considerarse al valorar posibles ajustes del umbral.
+
+En esta evaluación se utiliza deliberadamente un umbral de decisión de 0,5. Este valor es la referencia convencional para una salida sigmoide: las probabilidades iguales o superiores a 0,5 se clasifican como \texttt{Present} y las inferiores como \texttt{Absent}. La elección proporciona una regla sencilla, transparente y reproducible para establecer la línea base del sistema. No se presenta como un umbral clínicamente óptimo ni como un parámetro aprendido automáticamente; su posible ajuste queda reservado para una fase posterior en la que se defina explícitamente si se desea priorizar sensibilidad, especificidad o un equilibrio entre ambas.
+
+\section{Decisiones metodológicas para el modelo}
+
+A partir de la exploración inicial se establecen las siguientes decisiones de trabajo:
+
+\begin{enumerate}
+  \item Mantener el identificador de paciente durante todo el preprocesado.
+  \item Realizar las particiones de entrenamiento, validación y prueba agrupadas por paciente.
+  \item Separar el inventario y la validación de archivos de la extracción de características.
+  \item Comenzar con características temporales y espectrales sencillas como línea base.
+  \item No tratar \texttt{Unknown} como \texttt{Absent} sin una justificación experimental.
+  \item Reportar sensibilidad, especificidad, ROC AUC, precisión, recall y matriz de confusión, no solo accuracy.
+  \item Utilizar los modelos tabulares como referencia y evaluar la CNN como modelo principal por su adecuación a la señal acústica.
+  \item Seleccionar hiperparámetros y umbral con entrenamiento y validación, reservando el conjunto de prueba para la evaluación final.
+\end{enumerate}
+
+\subsection{Conclusión de la evaluación final}
+
+La matriz de confusión muestra que la CNN clasifica correctamente 134 de los 139 pacientes sin soplo y 19 de los 35 pacientes con soplo. La especificidad es del 96,4\% y el recall de la clase \texttt{Present} del 54,3\%, por lo que todavía se producen 16 falsos negativos. En consecuencia, la CNN resulta adecuada como modelo de apoyo a la detección, pero no debe interpretarse como sustituto de la valoración clínica. En una aplicación orientada al cribado sería conveniente estudiar, mediante el conjunto de validación, un umbral que priorice la reducción de falsos negativos, aunque esto pueda aumentar los falsos positivos.
+
+\section{Trabajo pendiente}
+
+\begin{itemize}
+  \item Revisar duración, frecuencia de muestreo y formato de las señales mediante los ficheros \texttt{.hea} y los WAV.
+  \item Analizar las anotaciones temporales de los ficheros \texttt{.tsv}.
+  \item Revisar si la cobertura y los estados de las anotaciones TSV aportan valor al modelo y si requieren una definición adicional ante intervalos solapados.
+  \item Comparar la línea base de características con alternativas más avanzadas.
+  \item Definir el tratamiento final de los valores ausentes y de la categoría \texttt{Unknown}.
+  \item Documentar las versiones de Python y de las librerías utilizadas.
+\end{itemize}
+
+\section{Registro de cambios y evidencias}
+
+\begin{longtable}{p{0.18\textwidth}p{0.32\textwidth}p{0.38\textwidth}}
+\toprule
+\textbf{Fecha} & \textbf{Elemento} & \textbf{Observación} \\
+\midrule
+28/10/2026 & Exploración inicial & Se identifican 942 filas y 23 columnas; se documentan tipos y valores ausentes. \\
+28/10/2026 & Organización del notebook 01 & Se separan configuración, calidad, estructura, integridad y resumen. \\
+28/10/2026 & Extracción de características & Se genera la línea base temporal, espectral y de anotaciones, junto con controles de calidad y análisis visual de valores atípicos. \\
+29/10/2026 & Modelos clásicos y CNN & Se comparan modelos tabulares y una CNN sobre espectrogramas; la CNN mantiene las mejores métricas globales tras la búsqueda de hiperparámetros. \\
+29/10/2026 & Evaluación final & Se documentan la matriz de confusión, la especificidad y el rendimiento de la CNN en el conjunto de prueba. \\
+29/10/2026 & Aumento de datos & Se compara la CNN baseline con transformaciones suaves de aumento; la validación favorece la baseline y no se incorpora el aumento al modelo final. \\
+12/06/2026 & Línea base dummy & Se evalúan clasificadores sin aprendizaje y 20 repeticiones estratificadas; la CNN supera claramente el rendimiento esperable por prevalencia o azar. \\
+\bottomrule
+\end{longtable}
+
+\end{document}
